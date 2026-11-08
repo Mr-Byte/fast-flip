@@ -1,6 +1,6 @@
 {
 	"name": "fast-flip",
-	"version": "6.0.0",
+	"version": "6.1.0",
 	"description": "Foundry VTT Module",
 	"directories": {
 		"lib": "lib"

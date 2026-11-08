@@ -1,4 +1,4 @@
-# Unreleased
+# v6.1.0
 - New visage wheel for the [Visage](https://github.com/Filroden/visage) module
   - Hold `V` with a token selected to show a radial wheel of its visages; hover one and release to apply it, or to remove an active overlay
   - Overlays have a dashed border, active visages are highlighted, and the hovered visage's name shows under the wheel
@@ -8,7 +8,8 @@
   - The hotkey and settings only appear when Visage is active
 - The token image wheel and the visage wheel share their code, and only one can be open at a time
 - Wheels with many entries add more rings outside the first one instead of growing a single ring
-- 
+- Picking an image from the token image wheel clears the token's active visages first, so the new image shows
+
 # v6.0.0
 - Foundry V14 is now the minimum supported version
 - New raise hand feature

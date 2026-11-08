@@ -22,10 +22,16 @@
 	pointer-events: none;
 }
 
-.fast-flip-image-wheel__slice-bg {
+.fast-flip-image-wheel__band {
 	fill: rgba(0, 0, 0, 0.55);
 	stroke: rgba(255, 255, 255, 0.3);
 	stroke-width: 2;
+	pointer-events: none;
+}
+
+/* Clear rather than "none", so the slice still catches the mouse. */
+.fast-flip-image-wheel__slice-bg {
+	fill: rgba(0, 0, 0, 0);
 	transition: fill 0.1s ease-out;
 }
 

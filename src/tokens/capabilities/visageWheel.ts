@@ -3,7 +3,9 @@ import type { Settings } from "@/common/settings";
 import type { VisageApi, VisageEntry, VisageMode } from "@/common/types/visage";
 import {
 	getVisageApi,
+	hasActiveStack,
 	isVisageActive,
+	revertVisages,
 	VISAGE_MODULE_ID,
 } from "@/common/visage";
 import { createHoldWheel } from "@/tokens/capabilities/_components/holdWheel";
@@ -66,7 +68,7 @@ export default function visageWheel(settings: Settings): Capability {
 			}
 
 			if (entry.kind === "revert") {
-				await revert(api, token, entry.layerIds);
+				await revertVisages(api, token, entry.layerIds);
 				return;
 			}
 
@@ -181,26 +183,6 @@ function buildEntries(
 	return entries;
 }
 
-// Visage's revert API skips its visibility checks, so only GMs use it.
-// Players remove the active layers they can see instead, which keeps hidden
-// visages the GM applied in place.
-async function revert(
-	api: VisageApi,
-	token: Token,
-	layerIds: string[],
-): Promise<void> {
-	if (game.user?.isGM) {
-		await api.revert(token);
-		return;
-	}
-
-	for (const layerId of layerIds) {
-		if (api.isActive(token, layerId)) {
-			await api.remove(token, layerId);
-		}
-	}
-}
-
 function representativeImage(
 	api: VisageApi,
 	visage: VisageEntry,
@@ -216,14 +198,4 @@ function representativeImage(
 	}
 
 	return image;
-}
-
-// Unlike the wheel's entries, the stack includes visages the user can't see.
-function hasActiveStack(token: Token): boolean {
-	const stack = foundry.utils.getProperty(
-		token.document,
-		`flags.${VISAGE_MODULE_ID}.activeStack`,
-	);
-
-	return Array.isArray(stack) && stack.length > 0;
 }

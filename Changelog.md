@@ -7,7 +7,8 @@
   - A world setting can disable the feature, and another can limit global visages to those with a tag
   - The hotkey and settings only appear when Visage is active
 - The token image wheel and the visage wheel share their code, and only one can be open at a time
-
+- Wheels with many entries add more rings outside the first one instead of growing a single ring
+- 
 # v6.0.0
 - Foundry V14 is now the minimum supported version
 - New raise hand feature

@@ -1,5 +1,6 @@
 import { LOCALIZATION } from "@/common/constants";
 import type { Settings } from "@/common/settings";
+import { clearVisagesForImageChange } from "@/common/visage";
 import { createHoldWheel } from "@/tokens/capabilities/_components/holdWheel";
 import {
 	isSameImage,
@@ -29,7 +30,12 @@ export default function wildcardImages(settings: Settings): Capability {
 			}));
 		},
 		onPick: async (token, { image }) => {
-			if (isSameImage(image, token.document.texture.src ?? "")) {
+			await clearVisagesForImageChange(token);
+
+			// Clearing a visage restores the image saved under it, which may
+			// already be the picked one. The source is read because a running
+			// transition shows the old image on the document until it ends.
+			if (isSameImage(image, token.document._source.texture.src ?? "")) {
 				return;
 			}
 

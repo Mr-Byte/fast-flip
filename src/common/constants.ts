@@ -173,4 +173,15 @@ export const LOCALIZATION: LocalizationKeys = {
 		"text.raise-hand.chat.lowered-message",
 	),
 	TEXT_VISAGE_WHEEL_REVERT: moduleKey("text.visage-wheel.revert"),
+	TEXT_VISAGE_WHEEL_REMOVE: moduleKey("text.visage-wheel.remove"),
+	TEXT_VISAGE_WHEEL_LOCAL_IDENTITY: moduleKey(
+		"text.visage-wheel.local-identity",
+	),
+	TEXT_VISAGE_WHEEL_GLOBAL_IDENTITY: moduleKey(
+		"text.visage-wheel.global-identity",
+	),
+	TEXT_VISAGE_WHEEL_LOCAL_OVERLAY: moduleKey("text.visage-wheel.local-overlay"),
+	TEXT_VISAGE_WHEEL_GLOBAL_OVERLAY: moduleKey(
+		"text.visage-wheel.global-overlay",
+	),
 };

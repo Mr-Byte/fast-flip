@@ -1,3 +1,69 @@
+@property --color-border-dark {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: #000;
+}
+
+@property --color-border-highlight {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: #ff6400;
+}
+
+@property --color-cool-5 {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: #11141d;
+}
+
+@property --color-text-light-highlight {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: #f0f0e0;
+}
+
+@property --color-warm-1 {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: #ffd700;
+}
+
+@property --font-size-14 {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 14px;
+}
+
+@property --visage-color-danger {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: #ef4444;
+}
+
+@property --visage-gold-accent {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: hsl(48, 60%, 50%);
+}
+
+@property --visage-gold-accent-bright {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: hsl(48, 60%, 60%);
+}
+
+@property --visage-teal-accent {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: hsl(205, 60%, 50%);
+}
+
+@property --visage-teal-accent-bright {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: hsl(205, 60%, 60%);
+}
+
 .fast-flip-image-wheel {
 	position: absolute;
 	left: 0;
@@ -12,16 +78,6 @@
 	overflow: visible;
 }
 
-.fast-flip-image-wheel__slice {
-	pointer-events: visiblePainted;
-	cursor: pointer;
-}
-
-.fast-flip-image-wheel__slice foreignObject {
-	overflow: visible;
-	pointer-events: none;
-}
-
 .fast-flip-image-wheel__band {
 	fill: rgba(0, 0, 0, 0.55);
 	stroke: rgba(255, 255, 255, 0.3);
@@ -29,71 +85,255 @@
 	pointer-events: none;
 }
 
-/* Clear rather than "none", so the slice still catches the mouse. */
 .fast-flip-image-wheel__slice-bg {
-	fill: rgba(0, 0, 0, 0);
-	transition: fill 0.1s ease-out;
+	fill: none;
+	pointer-events: none;
 }
 
-.fast-flip-image-wheel__slice:hover .fast-flip-image-wheel__slice-bg {
-	fill: rgba(70, 70, 70, 0.8);
+.fast-flip-image-wheel__slice-bg.fast-flip-image-wheel__slice--local {
+	fill: rgba(180, 145, 45, 0.14);
+}
+
+.fast-flip-image-wheel__slice-bg.fast-flip-image-wheel__slice--global {
+	fill: rgba(45, 130, 195, 0.18);
+}
+
+.fast-flip-image-wheel__slice-bg.fast-flip-image-wheel__slice--action {
+	fill: rgba(95, 28, 28, 0.55);
+}
+
+.fast-flip-image-wheel__hit-area {
+	fill: rgba(0, 0, 0, 0);
+	pointer-events: visiblePainted;
+	cursor: pointer;
+}
+
+.fast-flip-image-wheel__highlight {
+	display: none;
+	pointer-events: none;
+}
+
+.fast-flip-image-wheel__highlight--visible {
+	display: block;
+}
+
+.fast-flip-image-wheel__highlight-halo {
+	fill: none;
+	stroke: var(--color-warm-1);
+	stroke-opacity: 0.45;
+	stroke-width: 6;
+	stroke-linejoin: round;
+}
+
+.fast-flip-image-wheel__highlight-shape {
+	fill: var(--color-warm-1);
+	fill-opacity: 0.38;
+	stroke: var(--color-warm-1);
+	stroke-width: 2.5;
+	stroke-linejoin: round;
+}
+
+.fast-flip-image-wheel__highlight--danger {
+	.fast-flip-image-wheel__highlight-halo {
+		stroke: var(--visage-color-danger);
+	}
+
+	.fast-flip-image-wheel__highlight-shape {
+		fill: var(--visage-color-danger);
+		stroke: var(--visage-color-danger);
+	}
+}
+
+.fast-flip-image-wheel__thumbs {
+	position: absolute;
+	left: 0;
+	top: 0;
+	pointer-events: none;
+}
+
+.fast-flip-image-wheel__item {
+	position: absolute;
+	pointer-events: none;
 }
 
 .fast-flip-image-wheel__thumb {
+	position: absolute;
+	left: 0;
+	top: 0;
 	display: block;
 	width: 100%;
 	height: 100%;
+	max-width: none;
+	max-height: none;
 	box-sizing: border-box;
 	border-radius: 50%;
-	border: 3px solid var(--color-border-dark, #000);
-	background-color: var(--color-cool-5, #11141d);
+	border: 3px solid var(--color-border-dark);
+	background-color: var(--color-cool-5);
+	background-clip: padding-box;
 	background-size: cover;
 	background-position: center;
 	background-repeat: no-repeat;
 	object-fit: cover;
 	box-shadow: 0 0 8px rgba(0, 0, 0, 0.8);
-	transition:
-		transform 0.1s ease-out,
-		border-color 0.1s ease-out;
+	pointer-events: none;
 }
 
-.fast-flip-image-wheel__slice:hover .fast-flip-image-wheel__thumb {
-	transform: scale(1.12);
-	border-color: var(--color-warm-1, #ffd700);
+.fast-flip-image-wheel__slice--local .fast-flip-image-wheel__thumb {
+	border-color: var(--visage-gold-accent);
+}
+
+.fast-flip-image-wheel__slice--global .fast-flip-image-wheel__thumb {
+	border-color: var(--visage-teal-accent);
 }
 
 .fast-flip-image-wheel__slice--current .fast-flip-image-wheel__thumb {
-	border-color: var(--color-border-highlight, #ff6400);
+	border-color: var(--color-border-highlight);
+}
+
+.fast-flip-image-wheel__item--hovered .fast-flip-image-wheel__thumb {
+	left: -5px;
+	top: -5px;
+	width: calc(100% + 10px);
+	height: calc(100% + 10px);
+	border-color: var(--color-warm-1);
+	box-shadow:
+		0 0 10px var(--color-warm-1),
+		0 0 8px rgba(0, 0, 0, 0.8);
+}
+
+.fast-flip-image-wheel__item--hovered.fast-flip-image-wheel__slice--remove {
+	.fast-flip-image-wheel__thumb {
+		border-color: var(--visage-color-danger);
+		box-shadow:
+			0 0 10px var(--visage-color-danger),
+			0 0 8px rgba(0, 0, 0, 0.8);
+	}
+}
+
+.fast-flip-image-wheel__hover-overlay {
+	position: absolute;
+	left: -2px;
+	top: -2px;
+	display: none;
+	width: calc(100% + 4px);
+	height: calc(100% + 4px);
+	border-radius: 50%;
+	background: rgba(24, 6, 6, 0.58);
+	color: var(--visage-color-danger);
+	font-size: 34px;
+	text-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
+	pointer-events: none;
+}
+
+.fast-flip-image-wheel__item--hovered .fast-flip-image-wheel__hover-overlay {
+	display: flex;
+	align-items: center;
+	justify-content: center;
 }
 
 .fast-flip-image-wheel__thumb--icon {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	font-size: 1.75em;
-	color: var(--color-text-light-highlight, #f0f0e0);
+	font-size: 28px;
+	color: var(--color-text-light-highlight);
+}
+
+.fast-flip-image-wheel__item--hovered .fast-flip-image-wheel__thumb--icon {
+	font-size: 32px;
 }
 
 .fast-flip-image-wheel__slice--overlay .fast-flip-image-wheel__thumb {
 	border-style: dashed;
 }
 
-.fast-flip-image-wheel__slice--action .fast-flip-image-wheel__slice-bg {
-	fill: rgba(40, 20, 20, 0.7);
+.fast-flip-image-wheel__badge {
+	position: absolute;
+	right: -4px;
+	bottom: -4px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	box-sizing: border-box;
+	border-radius: 50%;
+	border: 2px solid var(--color-border-dark);
+	background-color: var(--color-cool-5);
+	color: var(--color-text-light-highlight);
+	font-size: 11px;
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+	pointer-events: none;
+}
+
+.fast-flip-image-wheel__item--hovered .fast-flip-image-wheel__badge {
+	right: -7px;
+	bottom: -7px;
+}
+
+.fast-flip-image-wheel__slice--local .fast-flip-image-wheel__badge {
+	border-color: var(--visage-gold-accent);
+	background-color: hsl(48, 30%, 16%);
+	color: var(--visage-gold-accent-bright);
+}
+
+.fast-flip-image-wheel__slice--global .fast-flip-image-wheel__badge {
+	border-color: var(--visage-teal-accent);
+	background-color: hsl(205, 30%, 16%);
+	color: var(--visage-teal-accent-bright);
 }
 
 .fast-flip-image-wheel__caption {
 	position: absolute;
 	transform: translateX(-50%);
-	padding: 2px 8px;
+	display: none;
+	padding: 4px 10px;
 	border-radius: 4px;
-	background: rgba(0, 0, 0, 0.75);
-	color: var(--color-text-light-highlight, #f0f0e0);
-	font-size: var(--font-size-14, 14px);
+	background: rgba(0, 0, 0, 0.82);
+	color: var(--color-text-light-highlight);
+	font-size: var(--font-size-14);
 	white-space: nowrap;
 	pointer-events: none;
 }
 
-.fast-flip-image-wheel__caption:empty {
+.fast-flip-image-wheel__caption--visible {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.fast-flip-image-wheel__caption-action {
+	padding: 1px 6px;
+	border-radius: 3px;
+	font-size: 0.78em;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+	background: hsl(4, 45%, 22%);
+	color: var(--visage-color-danger);
+}
+
+.fast-flip-image-wheel__caption-action:empty,
+.fast-flip-image-wheel__caption-label:empty,
+.fast-flip-image-wheel__caption-sublabel:empty {
 	display: none;
+}
+
+.fast-flip-image-wheel__caption-sublabel {
+	padding: 1px 6px;
+	border-radius: 3px;
+	font-size: 0.78em;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	background: rgba(255, 255, 255, 0.12);
+}
+
+.fast-flip-image-wheel__slice--local .fast-flip-image-wheel__caption-sublabel {
+	background: hsl(48, 35%, 22%);
+	color: var(--visage-gold-accent-bright);
+}
+
+.fast-flip-image-wheel__slice--global .fast-flip-image-wheel__caption-sublabel {
+	background: hsl(205, 35%, 22%);
+	color: var(--visage-teal-accent-bright);
 }

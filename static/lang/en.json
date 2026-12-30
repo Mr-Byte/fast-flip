@@ -31,7 +31,7 @@
 			},
 			"pick-visage": {
 				"hotkey": "Pick Visage",
-				"hint": "Hold to show a wheel of the selected token's visages; release over one to apply it, or to remove an active overlay"
+				"hint": "Hold to show a wheel of the selected token's visages; release over one to apply it, or over an active one to remove it"
 			}
 		},
 		"settings": {
@@ -145,7 +145,12 @@
 				}
 			},
 			"visage-wheel": {
-				"revert": "Revert to Default"
+				"revert": "Revert to Default",
+				"remove": "Remove",
+				"local-identity": "Local Identity",
+				"global-identity": "Global Identity",
+				"local-overlay": "Local Overlay",
+				"global-overlay": "Global Overlay"
 			}
 		}
 	}

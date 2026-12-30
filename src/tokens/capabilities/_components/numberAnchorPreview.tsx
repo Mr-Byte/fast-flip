@@ -39,7 +39,7 @@ export function injectNumberAnchorPreview(root: HTMLElement): void {
 				border: "none",
 			}}
 		/>
-	) as HTMLImageElement;
+	);
 
 	const number = (
 		<span
@@ -55,7 +55,7 @@ export function injectNumberAnchorPreview(root: HTMLElement): void {
 		>
 			1
 		</span>
-	) as HTMLSpanElement;
+	);
 
 	const preview = (
 		<div id={PREVIEW_ID} className="form-group">
@@ -79,7 +79,7 @@ export function injectNumberAnchorPreview(root: HTMLElement): void {
 				</div>
 			</div>
 		</div>
-	) as HTMLElement;
+	);
 
 	formGroup.insertAdjacentElement("afterend", preview);
 
@@ -95,7 +95,7 @@ export function injectNumberAnchorPreview(root: HTMLElement): void {
 
 		const iconPath = readValue(root, SETTING.RAISE_HAND_OVERLAY_ICON_PATH);
 		if (iconPath && image.getAttribute("src") !== iconPath) {
-			image.src = iconPath;
+			image.setAttribute("src", iconPath);
 		}
 	};
 

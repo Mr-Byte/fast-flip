@@ -154,9 +154,9 @@ export default function speechBubbles(settings: Settings): Capability {
 				left={token.x}
 				text={token.name}
 			/>,
-		) as HTMLElement;
+		);
 
-		bubble.style.top = `${token.y - bubble.offsetHeight - 12}px`;
+		bubble.style.top = `${token.y - bubble.clientHeight - 12}px`;
 
 		await bubble.animate([{ opacity: 0 }, { opacity: 1 }], {
 			duration: 250,
@@ -165,9 +165,9 @@ export default function speechBubbles(settings: Settings): Capability {
 	}
 
 	async function hide(token: Token): Promise<void> {
-		const existing = document.querySelector(
+		const existing = document.querySelector<HTMLElement>(
 			`.chat-bubble[data-bubble-id="${token.id}"]`,
-		) as HTMLElement;
+		);
 
 		if (!existing) {
 			return;

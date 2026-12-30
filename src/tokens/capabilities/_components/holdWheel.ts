@@ -2,17 +2,22 @@ import { MODULE_NAME } from "@/common/constants";
 import { normalizeKeys } from "@/common/keyboard";
 import {
 	createImageWheel,
+	disposeImageWheel,
 	populateImageWheel,
 	type WheelEntry,
 } from "@/tokens/capabilities/_components/imageWheel";
 
 import Hooks = foundry.helpers.Hooks;
 type Token = foundry.canvas.placeables.Token;
+type KeybindingActionBinding =
+	foundry.helpers.interaction.ClientKeybindings.KeybindingActionBinding;
+
+const KEY_CHECK_INTERVAL_MS = 250;
+const REPEAT_WATCHDOG_TIMEOUT_MS = 1500;
 
 export type HoldWheelOptions<T extends WheelEntry> = {
 	keybindName: string;
 	isEnabled: () => boolean;
-	// Fewer entries than this closes the wheel before it is shown.
 	minEntries: number;
 	loadEntries: (token: Token) => Promise<T[]>;
 	onPick: (token: Token, entry: T) => Promise<void>;
@@ -24,15 +29,43 @@ export type HoldWheelHandlers = Pick<
 	"onDown" | "onUp"
 >;
 
-// Only one wheel may be open at a time, whichever key opened it.
 let anyWheelOpen = false;
+
+function getBindings(bindingId: string): KeybindingActionBinding[] {
+	return game.keybindings?.bindings?.get(bindingId) ?? [];
+}
+
+function matchesAnyBindingKey(
+	bindings: KeybindingActionBinding[],
+	code: string,
+): boolean {
+	return bindings.some((binding) => binding.key === code);
+}
+
+function isAnyBindingHeld(
+	bindings: KeybindingActionBinding[],
+	downKeys: Set<string>,
+): boolean {
+	if (bindings.length === 0) {
+		return true;
+	}
+
+	return bindings.some((binding) => {
+		const requiredKeys = new Set([binding.key, ...(binding.modifiers ?? [])]);
+		return requiredKeys.isSubsetOf(downKeys);
+	});
+}
+
+function isControllableToken(token: Token | undefined): token is Token {
+	return Boolean(token && !token.destroyed && token.isOwner && token.actor);
+}
 
 export function createHoldWheel<T extends WheelEntry>(
 	options: HoldWheelOptions<T>,
 ): HoldWheelHandlers {
 	const bindingId = `${MODULE_NAME}.${options.keybindName}`;
 
-	let openWheel: HTMLElement | null = null;
+	let openWheel: Element | null = null;
 	let openToken: Token | undefined;
 	let hoveredEntry: T | undefined;
 	let keyClearInterval: NodeJS.Timeout | undefined;
@@ -40,52 +73,86 @@ export function createHoldWheel<T extends WheelEntry>(
 	let lastRepeatAt = 0;
 
 	const clearKeyInterval = () => {
-		if (keyClearInterval !== undefined) {
-			clearInterval(keyClearInterval);
-			keyClearInterval = undefined;
+		if (keyClearInterval === undefined) {
+			return;
 		}
+
+		clearInterval(keyClearInterval);
+		keyClearInterval = undefined;
 	};
 
 	const onEscape = (event: KeyboardEvent) => {
-		if (event.key === "Escape") {
-			closeWheel(false);
+		if (event.key !== "Escape") {
+			return;
 		}
+
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		closeWheel(false);
 	};
 
 	const onCanvasTearDown = () => {
 		closeWheel(false);
 	};
 
-	// Losing window focus (alt-tab) swallows the keyup and leaves the key in
-	// Foundry's downKeys set, so the interval guard never fires. Treat focus
-	// loss as a cancel.
 	const onWindowBlur = () => {
 		closeWheel(false);
 	};
 
-	// System overlays like the macOS screenshot tool grab the keyboard
-	// WITHOUT blurring the window, so neither the keyup nor a blur event ever
-	// arrives. While a key is held the OS delivers auto-repeat keydowns;
-	// once those have been seen, their disappearance means the key no longer
-	// reaches this window. The watchdog only arms after the first repeat, so
-	// users with key repeat disabled are unaffected.
 	const onRepeatProbe = (event: KeyboardEvent) => {
+		const bindings = getBindings(bindingId);
+		const isWheelKey = matchesAnyBindingKey(bindings, event.code);
+
+		if (!isWheelKey) {
+			repeatWatchdogArmed = false;
+			return;
+		}
+
 		if (!event.repeat) {
 			return;
 		}
 
-		const [bindings] = game.keybindings?.bindings?.get(bindingId) ?? [];
+		repeatWatchdogArmed = true;
+		lastRepeatAt = Date.now();
+	};
 
-		if (bindings && event.code === bindings.key) {
-			repeatWatchdogArmed = true;
-			lastRepeatAt = Date.now();
+	const isRepeatWatchdogExpired = () =>
+		repeatWatchdogArmed &&
+		Date.now() - lastRepeatAt > REPEAT_WATCHDOG_TIMEOUT_MS;
+
+	const checkHeldKeyState = () => {
+		if (isRepeatWatchdogExpired()) {
+			closeWheel(false);
+			return;
 		}
+
+		const bindings = getBindings(bindingId);
+		const downKeys = normalizeKeys(game.keyboard?.downKeys);
+		if (!isAnyBindingHeld(bindings, downKeys)) {
+			closeWheel(true);
+		}
+	};
+
+	const attachWheelListeners = () => {
+		window.addEventListener("keydown", onEscape, true);
+		window.addEventListener("keydown", onRepeatProbe, true);
+		window.addEventListener("blur", onWindowBlur);
+		Hooks.once("canvasTearDown", onCanvasTearDown);
+
+		clearKeyInterval();
+		keyClearInterval = setInterval(checkHeldKeyState, KEY_CHECK_INTERVAL_MS);
+	};
+
+	const detachWheelListeners = () => {
+		clearKeyInterval();
+		window.removeEventListener("keydown", onEscape, true);
+		window.removeEventListener("keydown", onRepeatProbe, true);
+		window.removeEventListener("blur", onWindowBlur);
+		Hooks.off("canvasTearDown", onCanvasTearDown);
 	};
 
 	return {
 		onDown: () => void openHoldWheel(),
-		// Foundry emulates keyups (isTrusted: false) when the window blurs; only
-		// a genuine release selects.
 		onUp: (context) => closeWheel(context?.event?.isTrusted ?? true),
 	};
 
@@ -95,51 +162,24 @@ export function createHoldWheel<T extends WheelEntry>(
 		}
 
 		const token = game.canvas?.tokens?.controlled?.[0];
-
-		if (!token?.isOwner || !token.actor) {
+		if (!isControllableToken(token)) {
 			return;
 		}
 
 		const hud = document.getElementById("hud");
-
 		if (!hud) {
 			return;
 		}
 
-		// The wheel element is created before any async work so that every
-		// close path has something to remove; it doubles as the cancellation
-		// token for the entry fetch below.
 		const wheel = createImageWheel();
 		hud.appendChild(wheel);
 		anyWheelOpen = true;
 		openWheel = wheel;
 		openToken = token;
 		hoveredEntry = undefined;
-
 		repeatWatchdogArmed = false;
-		document.addEventListener("keydown", onEscape);
-		window.addEventListener("keydown", onRepeatProbe, true);
-		window.addEventListener("blur", onWindowBlur);
-		Hooks.once("canvasTearDown", onCanvasTearDown);
 
-		clearKeyInterval();
-		keyClearInterval = setInterval(() => {
-			if (repeatWatchdogArmed && Date.now() - lastRepeatAt > 1500) {
-				closeWheel(false);
-				return;
-			}
-
-			const [bindings] = game.keybindings?.bindings?.get(bindingId) ?? [];
-			const keys = bindings
-				? [bindings.key, ...(bindings.modifiers ?? [])]
-				: [];
-			const keySet = new Set(keys);
-			const downKeys = normalizeKeys(game.keyboard?.downKeys);
-
-			if (!keySet.isSubsetOf(downKeys)) {
-				closeWheel(true);
-			}
-		}, 250);
+		attachWheelListeners();
 
 		const entries = await options.loadEntries(token).catch((error) => {
 			console.error(
@@ -150,12 +190,11 @@ export function createHoldWheel<T extends WheelEntry>(
 			return [];
 		});
 
-		// Closed, or the scene was torn down, while the entries were fetched.
 		if (!wheel.isConnected) {
 			return;
 		}
 
-		if (entries.length < options.minEntries) {
+		if (token.destroyed || entries.length < options.minEntries) {
 			closeWheel(false);
 			return;
 		}
@@ -164,8 +203,8 @@ export function createHoldWheel<T extends WheelEntry>(
 			entries,
 			cx: token.center.x,
 			cy: token.center.y,
-			// The half-diagonal, so the ring clears the square token's corners.
 			tokenRadius: Math.hypot(token.w, token.h) / 2,
+			cursor: game.canvas?.mousePosition,
 			onHover: (entry) => {
 				hoveredEntry = entry;
 			},
@@ -173,27 +212,22 @@ export function createHoldWheel<T extends WheelEntry>(
 	}
 
 	function closeWheel(select: boolean): void {
-		// The key was released without this wheel open, for example because
-		// another wheel was already showing.
 		if (!openWheel) {
 			return;
 		}
 
-		clearKeyInterval();
-		document.removeEventListener("keydown", onEscape);
-		window.removeEventListener("keydown", onRepeatProbe, true);
-		window.removeEventListener("blur", onWindowBlur);
-		Hooks.off("canvasTearDown", onCanvasTearDown);
+		detachWheelListeners();
 
 		const token = openToken;
 		const entry = hoveredEntry;
+		disposeImageWheel(openWheel);
 		openWheel.remove();
 		openWheel = null;
 		openToken = undefined;
 		hoveredEntry = undefined;
 		anyWheelOpen = false;
 
-		if (!select || !entry || !token?.isOwner) {
+		if (!select || !entry || !isControllableToken(token)) {
 			return;
 		}
 

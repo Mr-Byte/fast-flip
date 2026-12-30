@@ -1,6 +1,15 @@
 import { LOCALIZATION } from "@/common/constants";
 import type { Settings } from "@/common/settings";
-import type { VisageApi, VisageEntry, VisageMode } from "@/common/types/visage";
+import type {
+	VisageApi,
+	VisageChanges,
+	VisageEffect,
+	VisageEntry,
+	VisageLight,
+	VisageMode,
+	VisageRing,
+	VisageScope,
+} from "@/common/types/visage";
 import {
 	getVisageApi,
 	hasActiveStack,
@@ -17,16 +26,29 @@ type Token = foundry.canvas.placeables.Token;
 const KEYBIND_NAME = "pickVisage";
 
 const REVERT_ICON = "fa-solid fa-rotate-left";
+const REMOVE_ICON = "fa-solid fa-xmark";
 const IDENTITY_ICON = "fa-solid fa-masks-theater";
 const OVERLAY_ICON = "fa-solid fa-layer-group";
 
+const IDENTITY_CLASS = "fast-flip-image-wheel__slice--identity";
 const OVERLAY_CLASS = "fast-flip-image-wheel__slice--overlay";
+const LOCAL_CLASS = "fast-flip-image-wheel__slice--local";
+const GLOBAL_CLASS = "fast-flip-image-wheel__slice--global";
 const ACTION_CLASS = "fast-flip-image-wheel__slice--action";
+const REMOVE_CLASS = "fast-flip-image-wheel__slice--remove";
+const REMOVE_HIGHLIGHT_CLASS = "fast-flip-image-wheel__highlight--danger";
+
+const QUERY_STRING_AFTER_EXTENSION = /\.[a-z0-9]{2,5}\?/i;
+
+type VisageIconDescriptor = {
+	icon: string;
+	iconColor?: string;
+};
 
 type VisageWheelEntry = WheelEntry &
 	(
 		| { kind: "revert"; layerIds: string[] }
-		| { kind: "visage"; id: string; mode: VisageMode }
+		| { kind: "visage"; id: string; mode: VisageMode; scope: VisageScope }
 	);
 
 export default function visageWheel(settings: Settings): Capability {
@@ -62,7 +84,6 @@ export default function visageWheel(settings: Settings): Capability {
 		},
 		onPick: async (token, entry) => {
 			const api = getVisageApi();
-
 			if (!api) {
 				return;
 			}
@@ -72,17 +93,12 @@ export default function visageWheel(settings: Settings): Capability {
 				return;
 			}
 
-			// Read the state again: it may have changed while the wheel was open.
-			if (!api.isActive(token, entry.id)) {
-				await api.apply(token, entry.id);
+			if (api.isActive(token, entry.id)) {
+				await api.remove(token, entry.id);
 				return;
 			}
 
-			// Picking the current identity again keeps it. Removing it would
-			// drop the token back to its default look; "Revert" does that.
-			if (entry.mode === "overlay") {
-				await api.remove(token, entry.id);
-			}
+			await api.apply(token, entry.id);
 		},
 		failureMessage: "Failed to change the token's visage.",
 	});
@@ -107,8 +123,6 @@ export default function visageWheel(settings: Settings): Capability {
 	};
 }
 
-// Visage's "GM only mode" refuses every change a player makes, so the wheel
-// stays closed rather than offering picks that would all fail.
 function isLockedToGM(): boolean {
 	if (game.user?.isGM) {
 		return false;
@@ -117,9 +131,79 @@ function isLockedToGM(): boolean {
 	try {
 		return game.settings?.get(VISAGE_MODULE_ID, "gmOnlyMode") ?? false;
 	} catch {
-		// The setting was renamed or removed; let Visage decide on apply.
 		return false;
 	}
+}
+
+function matchesWheelTag(visage: VisageEntry, wantedTag: string): boolean {
+	if (visage.type === "local" || !wantedTag) {
+		return true;
+	}
+
+	return (visage.tags ?? []).some(
+		(visageTag) => visageTag.trim().toLowerCase() === wantedTag,
+	);
+}
+
+function resolveVisageMode(visage: VisageEntry): VisageMode {
+	return visage.mode ?? (visage.type === "local" ? "identity" : "overlay");
+}
+
+function buildVisageClassName(
+	mode: VisageMode,
+	scope: VisageScope,
+	active: boolean,
+): string {
+	return [
+		mode === "overlay" ? OVERLAY_CLASS : IDENTITY_CLASS,
+		scope === "global" ? GLOBAL_CLASS : LOCAL_CLASS,
+		active ? REMOVE_CLASS : "",
+	]
+		.filter(Boolean)
+		.join(" ");
+}
+
+function toVisageWheelEntry(
+	api: VisageApi,
+	token: Token,
+	visage: VisageEntry,
+	removeLabel: string,
+): Extract<VisageWheelEntry, { kind: "visage" }> {
+	const mode = resolveVisageMode(visage);
+	const scope = visage.type;
+	const active = api.isActive(token, visage.id);
+	const image = representativeImage(api, visage);
+
+	return {
+		kind: "visage",
+		id: visage.id,
+		mode,
+		scope,
+		label: visage.label,
+		sublabel: typeSublabel(mode, scope),
+		active,
+		badgeIcon: mode === "overlay" ? OVERLAY_ICON : IDENTITY_ICON,
+		className: buildVisageClassName(mode, scope, active),
+		...(active
+			? {
+					hoverActionLabel: removeLabel,
+					hoverOverlayIcon: REMOVE_ICON,
+					highlightClassName: REMOVE_HIGHLIGHT_CLASS,
+				}
+			: {}),
+		...(image ? { image } : visageIcon(visage.changes, mode)),
+	};
+}
+
+function createRevertEntry(layerIds: string[]): VisageWheelEntry {
+	return {
+		kind: "revert",
+		layerIds,
+		label: game.i18n?.localize(LOCALIZATION.TEXT_VISAGE_WHEEL_REVERT) ?? "",
+		icon: REVERT_ICON,
+		active: false,
+		className: ACTION_CLASS,
+	};
 }
 
 function buildEntries(
@@ -128,59 +212,237 @@ function buildEntries(
 	tag: string,
 ): VisageWheelEntry[] {
 	const wantedTag = tag.trim().toLowerCase();
+	const availableVisages = api.getAvailable(token);
+	const removeLabel =
+		game.i18n?.localize(LOCALIZATION.TEXT_VISAGE_WHEEL_REMOVE) ?? "";
 
-	// The tag only filters global visages. An actor's own visages are few
-	// and always relevant to it.
-	const visages = api.getAvailable(token).filter(
-		(visage) =>
-			// Visage hides binned global visages itself, but not binned
-			// local ones.
-			!visage.deleted &&
-			(visage.type === "local" ||
-				!wantedTag ||
-				(visage.tags ?? []).some(
-					(visageTag) => visageTag.trim().toLowerCase() === wantedTag,
-				)),
-	);
+	const entries: VisageWheelEntry[] = availableVisages
+		.filter((visage) => !visage.deleted && matchesWheelTag(visage, wantedTag))
+		.map((visage) => toVisageWheelEntry(api, token, visage, removeLabel))
+		.sort(compareVisageEntries);
 
-	const entries: VisageWheelEntry[] = visages.map((visage) => {
-		// Visage applies the same default when an entry has no mode.
-		const mode =
-			visage.mode ?? (visage.type === "local" ? "identity" : "overlay");
-		const image = representativeImage(api, visage);
+	const activeLayerIds = availableVisages
+		.filter((visage) => api.isActive(token, visage.id))
+		.map((visage) => visage.id);
 
-		return {
-			kind: "visage",
-			id: visage.id,
-			mode,
-			label: visage.label,
-			active: api.isActive(token, visage.id),
-			...(image
-				? { image }
-				: { icon: mode === "overlay" ? OVERLAY_ICON : IDENTITY_ICON }),
-			...(mode === "overlay" ? { className: OVERLAY_CLASS } : {}),
-		};
-	});
-
-	const layerIds = entries.flatMap((entry) =>
-		entry.kind === "visage" && entry.active ? [entry.id] : [],
-	);
 	const canRevert = game.user?.isGM
 		? hasActiveStack(token)
-		: layerIds.length > 0;
+		: activeLayerIds.length > 0;
 
 	if (canRevert) {
-		entries.unshift({
-			kind: "revert",
-			layerIds,
-			label: game.i18n?.localize(LOCALIZATION.TEXT_VISAGE_WHEEL_REVERT) ?? "",
-			icon: REVERT_ICON,
-			active: false,
-			className: ACTION_CLASS,
-		});
+		entries.unshift(createRevertEntry(activeLayerIds));
 	}
 
 	return entries;
+}
+
+function compareVisageEntries(
+	first: Extract<VisageWheelEntry, { kind: "visage" }>,
+	second: Extract<VisageWheelEntry, { kind: "visage" }>,
+): number {
+	const modeOrder =
+		(first.mode === "identity" ? 0 : 1) - (second.mode === "identity" ? 0 : 1);
+	if (modeOrder !== 0) {
+		return modeOrder;
+	}
+
+	const scopeOrder =
+		(first.scope === "local" ? 0 : 1) - (second.scope === "local" ? 0 : 1);
+	if (scopeOrder !== 0) {
+		return scopeOrder;
+	}
+
+	return (first.label ?? "").localeCompare(second.label ?? "");
+}
+
+function typeSublabel(mode: VisageMode, scope: VisageScope): string {
+	const key =
+		mode === "identity"
+			? scope === "local"
+				? LOCALIZATION.TEXT_VISAGE_WHEEL_LOCAL_IDENTITY
+				: LOCALIZATION.TEXT_VISAGE_WHEEL_GLOBAL_IDENTITY
+			: scope === "local"
+				? LOCALIZATION.TEXT_VISAGE_WHEEL_LOCAL_OVERLAY
+				: LOCALIZATION.TEXT_VISAGE_WHEEL_GLOBAL_OVERLAY;
+
+	return game.i18n?.localize(key) ?? "";
+}
+
+function lightIcon(
+	light: VisageLight | null | undefined,
+): VisageIconDescriptor | undefined {
+	const emitsLight =
+		light && (light.active || (light.dim ?? 0) > 0 || (light.bright ?? 0) > 0);
+	if (!emitsLight) {
+		return undefined;
+	}
+
+	const animationType = light.animation?.type?.toLowerCase();
+	const icon =
+		animationType === "torch" || animationType === "flame"
+			? "fa-solid fa-fire-flame-curved"
+			: "fa-solid fa-lightbulb";
+
+	return light.color ? { icon, iconColor: light.color } : { icon };
+}
+
+function ringIcon(
+	ring: VisageRing | null | undefined,
+): VisageIconDescriptor | undefined {
+	if (!ring?.enabled) {
+		return undefined;
+	}
+
+	const ringColor = ring.colors?.ring;
+	return ringColor
+		? { icon: "fa-solid fa-circle-dot", iconColor: ringColor }
+		: { icon: "fa-solid fa-circle-dot" };
+}
+
+function effectsIcon(
+	effects: VisageEffect[] | null | undefined,
+): VisageIconDescriptor | undefined {
+	const activeEffects = (effects ?? []).filter((effect) => !effect.disabled);
+	if (activeEffects.length === 0) {
+		return undefined;
+	}
+
+	const visual = activeEffects.find((effect) => effect.type === "visual");
+	if (visual) {
+		return visual.tint
+			? { icon: "fa-solid fa-wand-magic-sparkles", iconColor: visual.tint }
+			: { icon: "fa-solid fa-wand-magic-sparkles" };
+	}
+
+	if (activeEffects.some((effect) => effect.type === "tmfx")) {
+		return { icon: "fa-solid fa-bolt" };
+	}
+
+	if (activeEffects.some((effect) => effect.type === "audio")) {
+		return { icon: "fa-solid fa-volume-high" };
+	}
+
+	if (activeEffects.some((effect) => effect.type === "macro")) {
+		return { icon: "fa-solid fa-scroll" };
+	}
+
+	return undefined;
+}
+
+function dispositionIcon(
+	disposition: number | null | undefined,
+): VisageIconDescriptor | undefined {
+	switch (disposition) {
+		case 1:
+			return {
+				icon: "fa-solid fa-face-smile",
+				iconColor: "var(--visage-friendly, #00ffff)",
+			};
+		case 0:
+			return {
+				icon: "fa-solid fa-scale-balanced",
+				iconColor: "var(--visage-neutral, #ffff00)",
+			};
+		case -1:
+			return {
+				icon: "fa-solid fa-skull",
+				iconColor: "var(--visage-hostile, #ff4444)",
+			};
+		case -2:
+			return {
+				icon: "fa-solid fa-user-secret",
+				iconColor: "var(--visage-secret, #ff66ff)",
+			};
+		default:
+			return undefined;
+	}
+}
+
+function mirrorIcon(
+	mirrorX: boolean | null | undefined,
+	mirrorY: boolean | null | undefined,
+): VisageIconDescriptor | undefined {
+	if (mirrorX == null && mirrorY == null) {
+		return undefined;
+	}
+
+	if (mirrorX != null && mirrorY != null) {
+		return { icon: "fa-solid fa-arrows-up-down-left-right" };
+	}
+
+	return {
+		icon: mirrorX != null ? "fa-solid fa-left-right" : "fa-solid fa-up-down",
+	};
+}
+
+function visageIcon(
+	changes: VisageChanges | undefined,
+	mode: VisageMode,
+): VisageIconDescriptor {
+	if (!changes) {
+		return { icon: mode === "overlay" ? OVERLAY_ICON : IDENTITY_ICON };
+	}
+
+	const primaryIcon =
+		lightIcon(changes.light) ??
+		ringIcon(changes.ring) ??
+		effectsIcon(changes.effects) ??
+		dispositionIcon(changes.disposition);
+	if (primaryIcon) {
+		return primaryIcon;
+	}
+
+	if (
+		changes.width != null ||
+		changes.height != null ||
+		changes.depth != null
+	) {
+		return { icon: "fa-solid fa-maximize" };
+	}
+
+	if (changes.scale != null) {
+		return {
+			icon:
+				changes.scale < 1
+					? "fa-solid fa-magnifying-glass-minus"
+					: "fa-solid fa-magnifying-glass-plus",
+		};
+	}
+
+	const orientation = mirrorIcon(changes.mirrorX, changes.mirrorY);
+	if (orientation) {
+		return orientation;
+	}
+
+	if (changes.lockRotation != null) {
+		return {
+			icon: changes.lockRotation ? "fa-solid fa-lock" : "fa-solid fa-lock-open",
+		};
+	}
+
+	if (changes.alpha != null) {
+		return {
+			icon: changes.alpha < 1 ? "fa-solid fa-ghost" : "fa-solid fa-eye",
+		};
+	}
+
+	if (changes.portrait) {
+		return { icon: "fa-solid fa-image-portrait" };
+	}
+
+	if (changes.name) {
+		return { icon: "fa-solid fa-id-card" };
+	}
+
+	return { icon: mode === "overlay" ? OVERLAY_ICON : IDENTITY_ICON };
+}
+
+function isWildcardPath(path: string): boolean {
+	if (path.includes("*")) {
+		return true;
+	}
+
+	return path.includes("?") && !QUERY_STRING_AFTER_EXTENSION.test(path);
 }
 
 function representativeImage(
@@ -192,8 +454,7 @@ function representativeImage(
 		visage.changes?.texture?.src ||
 		"";
 
-	// A wildcard path would show one random match, which is misleading.
-	if (!image || image.includes("*") || image.includes("?")) {
+	if (!image || isWildcardPath(image)) {
 		return undefined;
 	}
 
